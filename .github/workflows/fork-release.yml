@@ -1,0 +1,84 @@
+name: "Fork Release (DMG)"
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0-agents)"
+        required: true
+        default: "v0.1.0-agents"
+
+permissions:
+  contents: write
+
+jobs:
+  build-dmg:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Release app
+        run: |
+          xcodebuild \
+            -project boringNotch.xcodeproj \
+            -scheme boringNotch \
+            -configuration Release \
+            -derivedDataPath ./build \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Ad-hoc sign and package DMG
+        run: |
+          APP_PATH="./build/Build/Products/Release/Boring Notch.app"
+          codesign --force --deep --sign - "$APP_PATH"
+
+          STAGING="./dmg-staging"
+          rm -rf "$STAGING"
+          mkdir -p "$STAGING"
+          cp -R "$APP_PATH" "$STAGING/"
+          ln -s /Applications "$STAGING/Applications"
+
+          DMG_NAME="BoringNotch-${{ steps.meta.outputs.tag }}.dmg"
+          hdiutil create \
+            -volname "Boring Notch" \
+            -srcfolder "$STAGING" \
+            -ov -format UDZO \
+            "$DMG_NAME"
+
+          echo "dmg_name=${DMG_NAME}" >> "$GITHUB_ENV"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.dmg_name }}
+          path: ${{ env.dmg_name }}
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$dmg_name" --clobber
+          else
+            gh release create "$TAG" "$dmg_name" \
+              --title "Boring Notch ${TAG}" \
+              --notes "Personal fork build of boring.notch with Agents tab (Menagerie sprites, localhost inbox, click-to-focus)." \
+              --target "${{ github.sha }}"
+          fi
