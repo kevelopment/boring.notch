@@ -23,6 +23,7 @@ struct ContentView: View {
     @ObservedObject var batteryModel = BatteryStatusViewModel.shared
     @ObservedObject var brightnessManager = BrightnessManager.shared
     @ObservedObject var volumeManager = VolumeManager.shared
+    @ObservedObject var agentStore = AgentStore.shared
     @State private var hoverTask: Task<Void, Never>?
     @State private var isHovering: Bool = false
     @State private var anyDropDebounceTask: Task<Void, Never>?
@@ -42,6 +43,11 @@ struct ContentView: View {
 
     private let extendedHoverPadding: CGFloat = 30
     private let zeroHeightHoverPadding: CGFloat = 10
+
+    private var currentScreenHasPhysicalNotch: Bool {
+        let uuid = vm.screenUUID ?? coordinator.selectedScreenUUID
+        return (NSScreen.screen(withUUID: uuid)?.safeAreaInsets.top ?? 0) > 0
+    }
 
     private var topCornerRadius: CGFloat {
        ((vm.notchState == .open) && Defaults[.cornerRadiusScaling])
@@ -70,6 +76,14 @@ struct ContentView: View {
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
         {
             chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
+            if Defaults[.showAgentsClosedNotch] && agentStore.needsAttentionCount > 0 && currentScreenHasPhysicalNotch {
+                chinWidth += agentsRightWingWidth(for: agentStore.needsAttentionCount)
+            }
+        } else if !coordinator.expandingView.show && vm.notchState == .closed
+            && Defaults[.showAgentsClosedNotch] && agentStore.needsAttentionCount > 0
+            && !vm.hideOnClosed && currentScreenHasPhysicalNotch
+        {
+            chinWidth += agentsRightWingWidth(for: agentStore.needsAttentionCount)
         } else if !coordinator.expandingView.show && vm.notchState == .closed
             && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace]
             && !vm.hideOnClosed
@@ -117,8 +131,17 @@ struct ContentView: View {
                         vm.effectiveClosedNotchHeight == 0 ? 10 : 0
                     )
                 
+                let isShowingAgentsRightWing = !coordinator.expandingView.show
+                    && vm.notchState == .closed
+                    && Defaults[.showAgentsClosedNotch]
+                    && agentStore.needsAttentionCount > 0
+                    && !vm.hideOnClosed
+                    && currentScreenHasPhysicalNotch
+
+                let rightWingWidth = agentsRightWingWidth(for: agentStore.needsAttentionCount)
                 mainLayout
-                    .frame(height: vm.notchState == .open ? vm.notchSize.height : nil)
+                    .frame(height: vm.notchState == .open ? vm.notchSize.height : nil, alignment: .top)
+                    .offset(x: isShowingAgentsRightWing ? rightWingWidth / 2 : 0)
                     .conditionalModifier(true) { view in
                         let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.8, blendDuration: 0)
                         let closeAnimation = Animation.spring(response: 0.45, dampingFraction: 1.0, blendDuration: 0)
@@ -290,6 +313,8 @@ struct ContentView: View {
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
                           MusicLiveActivity()
                               .frame(alignment: .center)
+                      } else if !coordinator.expandingView.show && vm.notchState == .closed && Defaults[.showAgentsClosedNotch] && agentStore.needsAttentionCount > 0 && !vm.hideOnClosed {
+                          AgentsLiveActivityView(notchWidth: vm.closedNotchSize.width, notchHeight: vm.effectiveClosedNotchHeight, screenUUID: vm.screenUUID)
                       } else if !coordinator.expandingView.show && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace] && !vm.hideOnClosed  {
                           BoringFaceAnimation()
                        } else if vm.notchState == .open {
@@ -349,6 +374,8 @@ struct ContentView: View {
                         NotchHomeView(albumArtNamespace: albumArtNamespace)
                     case .shelf:
                         ShelfView()
+                    case .agents:
+                        AgentsView()
                     }
                 }
                 .transition(
@@ -403,6 +430,19 @@ struct ContentView: View {
 
             Rectangle()
                 .fill(.black)
+                .overlay {
+                    if !currentScreenHasPhysicalNotch,
+                       !(coordinator.expandingView.show && coordinator.expandingView.type == .music),
+                       Defaults[.showAgentsClosedNotch],
+                       let agent = agentStore.topAttentionAgent
+                    {
+                        AgentsClosedWingPill(
+                            agent: agent,
+                            attentionCount: agentStore.needsAttentionCount,
+                            notchHeight: vm.effectiveClosedNotchHeight
+                        )
+                    }
+                }
                 .overlay(
                     HStack(alignment: .top) {
                         if coordinator.expandingView.show
@@ -479,6 +519,17 @@ struct ContentView: View {
                 ),
                 alignment: .center
             )
+
+            if currentScreenHasPhysicalNotch,
+               Defaults[.showAgentsClosedNotch],
+               let agent = agentStore.topAttentionAgent
+            {
+                AgentsClosedWingPill(
+                    agent: agent,
+                    attentionCount: agentStore.needsAttentionCount,
+                    notchHeight: vm.effectiveClosedNotchHeight
+                )
+            }
         }
         .frame(
             height: vm.effectiveClosedNotchHeight,

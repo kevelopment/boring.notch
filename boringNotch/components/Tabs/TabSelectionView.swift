@@ -16,11 +16,13 @@ struct TabModel: Identifiable {
 
 let tabs = [
     TabModel(label: "Home", icon: "house.fill", view: .home),
-    TabModel(label: "Shelf", icon: "tray.fill", view: .shelf)
+    TabModel(label: "Shelf", icon: "tray.fill", view: .shelf),
+    TabModel(label: "Agents", icon: "pawprint.fill", view: .agents)
 ]
 
 struct TabSelectionView: View {
     @ObservedObject var coordinator = BoringViewCoordinator.shared
+    @ObservedObject var agentStore = AgentStore.shared
     @Namespace var animation
     var body: some View {
         HStack(spacing: 0) {
@@ -28,6 +30,14 @@ struct TabSelectionView: View {
                     TabButton(label: tab.label, icon: tab.icon, selected: coordinator.currentView == tab.view) {
                         withAnimation(.smooth) {
                             coordinator.currentView = tab.view
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if tab.view == .agents && agentStore.needsAttentionCount > 0 {
+                            Circle()
+                                .fill(agentStore.askingCount > 0 ? AgentStatus.asking.accentColor : AgentStatus.unread.accentColor)
+                                .frame(width: 6, height: 6)
+                                .offset(x: -7, y: 4)
                         }
                     }
                     .frame(height: 26)
