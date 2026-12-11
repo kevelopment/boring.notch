@@ -385,11 +385,11 @@ struct AgentsLiveActivityView: View {
     let screenUUID: String?
 
     var body: some View {
-        if let agent = store.topAttentionAgent {
+        if let agent = store.closedNotchAttentionAgent {
             AgentFlavorClosedNotch(
                 flavor: flavor,
                 agent: agent,
-                attentionCount: store.needsAttentionCount,
+                attentionCount: store.closedNotchAttentionCount,
                 notchWidth: notchWidth,
                 notchHeight: notchHeight,
                 screenUUID: screenUUID

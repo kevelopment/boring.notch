@@ -61,6 +61,10 @@ if [ "$ACTION" = "remove" ]; then
 fi
 
 if [ -n "${HC_TERMINAL_ID:-}" ]; then
+  # Inside Herdr, let herdr-sync.py own Stop->unread transitions (it knows about active subagent records & herdr.seen)
+  if [ "$ACTION" = "unread" ]; then
+    exit 0
+  fi
   PAYLOAD="$(python3 -c 'import json,sys; print(json.dumps({"status":sys.argv[1],"summary":sys.argv[2] or None}))' "$ACTION" "${TOOL:-}")"
 else
   NAME="$(basename "$CWD")"

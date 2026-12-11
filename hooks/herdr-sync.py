@@ -137,6 +137,11 @@ def map_status(detail: dict, fallback_raw: str | None) -> str:
     st_obj = detail.get("status")
     raw = (st_obj.get("state") if isinstance(st_obj, dict) else st_obj) or fallback_raw or ""
     s = str(raw).strip().lower()
+    # If any child/subagent record is still working, keep the parent as working (no premature unread flash)
+    records = detail.get("records")
+    if isinstance(records, dict) and s in ("done", "finished", "unread"):
+        if any(isinstance(r, dict) and str(r.get("state") or "").lower() == "working" for r in records.values()):
+            return "working"
     if s in ("needs-you", "asking", "permission", "blocked"):
         return "asking"
     if s in ("working", "running", "busy"):

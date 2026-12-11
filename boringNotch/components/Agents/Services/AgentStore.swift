@@ -15,10 +15,12 @@ final class AgentStore: ObservableObject {
 
     @Published private(set) var agents: [AgentSession] = []
     @Published private(set) var activeNotification: AgentSession? = nil
+    @Published private(set) var settledAttentionIDs: Set<String> = []
     @Published var isDemoMode: Bool = false
 
     private var sweepTimer: Timer?
     private var notificationDismissTask: Task<Void, Never>?
+    private var settleTasks: [String: Task<Void, Never>] = [:]
     private var expirations: [String: Date] = [:]
     private let defaultTTL: TimeInterval = 45 * 60
 
@@ -53,6 +55,44 @@ final class AgentStore: ObservableObject {
 
     var topAttentionAgent: AgentSession? {
         sortedAgents.first(where: { $0.status.needsAttention })
+    }
+
+    /// Debounced attention agents for the closed notch (1.5s settle for unread; immediate for asking).
+    var closedNotchAttentionAgents: [AgentSession] {
+        sortedAgents.filter { $0.status.needsAttention && settledAttentionIDs.contains($0.id) }
+    }
+
+    var closedNotchAttentionCount: Int {
+        closedNotchAttentionAgents.count
+    }
+
+    var closedNotchAttentionAgent: AgentSession? {
+        closedNotchAttentionAgents.first
+    }
+
+    private func syncAttentionSettlement(for session: AgentSession) {
+        settleTasks[session.id]?.cancel()
+        settleTasks.removeValue(forKey: session.id)
+
+        switch session.status {
+        case .asking:
+            settledAttentionIDs.insert(session.id)
+        case .unread:
+            if settledAttentionIDs.contains(session.id) { return }
+            let id = session.id
+            settleTasks[id] = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(1500))
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    guard let self,
+                          let current = self.agents.first(where: { $0.id == id }),
+                          current.status == .unread else { return }
+                    self.settledAttentionIDs.insert(id)
+                }
+            }
+        default:
+            settledAttentionIDs.remove(session.id)
+        }
     }
 
     func count(for status: AgentStatus) -> Int {
@@ -122,6 +162,9 @@ final class AgentStore: ObservableObject {
             if updated != original {
                 updated.updatedAt = now
                 agents[index] = updated
+                if original.status != updated.status {
+                    syncAttentionSettlement(for: updated)
+                }
                 if updated.status.needsAttention && original.status != updated.status {
                     triggerNotification(for: updated)
                 } else if !updated.status.needsAttention && activeNotification?.id == updated.id {
@@ -164,6 +207,7 @@ final class AgentStore: ObservableObject {
                 expirations[sessionID] = expiresAt
             }
             agents.append(session)
+            syncAttentionSettlement(for: session)
             if session.status.needsAttention {
                 triggerNotification(for: session)
             }
@@ -184,6 +228,7 @@ final class AgentStore: ObservableObject {
         if status == .parked {
             agents[index].expiresAt = nil
         }
+        syncAttentionSettlement(for: agents[index])
     }
 
     func triggerNotification(for session: AgentSession) {
@@ -210,6 +255,7 @@ final class AgentStore: ObservableObject {
         if agents[index].status == .unread {
             agents[index].status = .sleeping
             agents[index].updatedAt = Date()
+            syncAttentionSettlement(for: agents[index])
         }
         if activeNotification?.id == id {
             dismissNotification()
@@ -217,6 +263,10 @@ final class AgentStore: ObservableObject {
     }
 
     func remove(id: String) {
+        settleTasks[id]?.cancel()
+        settleTasks.removeValue(forKey: id)
+        settledAttentionIDs.remove(id)
+        expirations.removeValue(forKey: id)
         agents.removeAll { $0.id == id }
         if agents.isEmpty {
             isDemoMode = false
@@ -224,6 +274,10 @@ final class AgentStore: ObservableObject {
     }
 
     func removeAll() {
+        settleTasks.values.forEach { $0.cancel() }
+        settleTasks.removeAll()
+        settledAttentionIDs.removeAll()
+        expirations.removeAll()
         agents.removeAll()
         isDemoMode = false
     }

@@ -76,14 +76,14 @@ struct ContentView: View {
             && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed
         {
             chinWidth += (2 * max(0, vm.effectiveClosedNotchHeight - 12) + 20)
-            if Defaults[.showAgentsClosedNotch] && agentStore.needsAttentionCount > 0 && currentScreenHasPhysicalNotch {
-                chinWidth += agentsRightWingWidth(for: agentStore.needsAttentionCount)
+            if Defaults[.showAgentsClosedNotch] && agentStore.closedNotchAttentionCount > 0 && currentScreenHasPhysicalNotch {
+                chinWidth += agentsRightWingWidth(for: agentStore.closedNotchAttentionCount)
             }
         } else if !coordinator.expandingView.show && vm.notchState == .closed
-            && Defaults[.showAgentsClosedNotch] && agentStore.needsAttentionCount > 0
+            && Defaults[.showAgentsClosedNotch] && agentStore.closedNotchAttentionCount > 0
             && !vm.hideOnClosed && currentScreenHasPhysicalNotch
         {
-            chinWidth += agentsRightWingWidth(for: agentStore.needsAttentionCount)
+            chinWidth += agentsRightWingWidth(for: agentStore.closedNotchAttentionCount)
         } else if !coordinator.expandingView.show && vm.notchState == .closed
             && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace]
             && !vm.hideOnClosed
@@ -134,11 +134,11 @@ struct ContentView: View {
                 let isShowingAgentsRightWing = !coordinator.expandingView.show
                     && vm.notchState == .closed
                     && Defaults[.showAgentsClosedNotch]
-                    && agentStore.needsAttentionCount > 0
+                    && agentStore.closedNotchAttentionCount > 0
                     && !vm.hideOnClosed
                     && currentScreenHasPhysicalNotch
 
-                let rightWingWidth = agentsRightWingWidth(for: agentStore.needsAttentionCount)
+                let rightWingWidth = agentsRightWingWidth(for: agentStore.closedNotchAttentionCount)
                 mainLayout
                     .frame(height: vm.notchState == .open ? vm.notchSize.height : nil, alignment: .top)
                     .offset(x: isShowingAgentsRightWing ? rightWingWidth / 2 : 0)
@@ -313,7 +313,7 @@ struct ContentView: View {
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
                           MusicLiveActivity()
                               .frame(alignment: .center)
-                      } else if !coordinator.expandingView.show && vm.notchState == .closed && Defaults[.showAgentsClosedNotch] && agentStore.needsAttentionCount > 0 && !vm.hideOnClosed {
+                      } else if !coordinator.expandingView.show && vm.notchState == .closed && Defaults[.showAgentsClosedNotch] && agentStore.closedNotchAttentionCount > 0 && !vm.hideOnClosed {
                           AgentsLiveActivityView(notchWidth: vm.closedNotchSize.width, notchHeight: vm.effectiveClosedNotchHeight, screenUUID: vm.screenUUID)
                       } else if !coordinator.expandingView.show && vm.notchState == .closed && (!musicManager.isPlaying && musicManager.isPlayerIdle) && Defaults[.showNotHumanFace] && !vm.hideOnClosed  {
                           BoringFaceAnimation()
@@ -434,11 +434,11 @@ struct ContentView: View {
                     if !currentScreenHasPhysicalNotch,
                        !(coordinator.expandingView.show && coordinator.expandingView.type == .music),
                        Defaults[.showAgentsClosedNotch],
-                       let agent = agentStore.topAttentionAgent
+                       let agent = agentStore.closedNotchAttentionAgent
                     {
                         AgentsClosedWingPill(
                             agent: agent,
-                            attentionCount: agentStore.needsAttentionCount,
+                            attentionCount: agentStore.closedNotchAttentionCount,
                             notchHeight: vm.effectiveClosedNotchHeight
                         )
                     }
@@ -522,11 +522,11 @@ struct ContentView: View {
 
             if currentScreenHasPhysicalNotch,
                Defaults[.showAgentsClosedNotch],
-               let agent = agentStore.topAttentionAgent
+               let agent = agentStore.closedNotchAttentionAgent
             {
                 AgentsClosedWingPill(
                     agent: agent,
-                    attentionCount: agentStore.needsAttentionCount,
+                    attentionCount: agentStore.closedNotchAttentionCount,
                     notchHeight: vm.effectiveClosedNotchHeight
                 )
             }
