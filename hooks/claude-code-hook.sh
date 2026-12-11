@@ -9,20 +9,36 @@ FOCUS_PORT="${BORING_NOTCH_HERDR_FOCUS_PORT:-47822}"
 ACTION="${1:-working}"
 INPUT="$(cat || true)"
 
-# Parse JSON payload and skip subagent hook invocations
+# Skip if invoked from a Claude Code subagent / teammate env
+if [ -n "${CLAUDE_CODE_SUBAGENT:-}" ] || [ -n "${CLAUDE_AGENT_ID:-}" ]; then
+  exit 0
+fi
+
+# Parse JSON payload and skip any subagent / teammate hook invocations
 PARSED="$(printf '%s' "$INPUT" | python3 -c '
 import json, sys
 try:
     d = json.load(sys.stdin)
 except Exception:
     d = {}
-if d.get("agent_id") or d.get("subagent_type") or d.get("parent_session_id"):
+event = str(d.get("hook_event_name") or "")
+transcript = str(d.get("transcript_path") or "")
+if (
+    d.get("agent_id")
+    or d.get("agent_type")
+    or d.get("subagent_type")
+    or d.get("parent_session_id")
+    or d.get("teammate_name")
+    or d.get("team_name")
+    or "subagent" in event.lower()
+    or "/subagents/" in transcript
+):
     print("SUBAGENT")
     sys.exit(0)
 sid = d.get("session_id") or ""
 cwd = d.get("cwd") or ""
 tool = d.get("tool_name") or d.get("message") or ""
-print("	".join([sid, cwd, tool]))
+print("\t".join([sid, cwd, tool]))
 ' 2>/dev/null || true)"
 
 if [ "$PARSED" = "SUBAGENT" ]; then

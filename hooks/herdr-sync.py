@@ -161,7 +161,7 @@ def http_req(method: str, url: str, payload: dict | None = None) -> None:
     try:
         with urllib.request.urlopen(req, timeout=2):
             pass
-    except urllib.error.URLError:
+    except Exception:
         pass
 
 
