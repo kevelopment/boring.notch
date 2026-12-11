@@ -23,6 +23,7 @@ except Exception:
     d = {}
 event = str(d.get("hook_event_name") or "")
 transcript = str(d.get("transcript_path") or "")
+notif_type = str(d.get("notification_type") or "").lower()
 if (
     d.get("agent_id")
     or d.get("agent_type")
@@ -32,6 +33,7 @@ if (
     or d.get("team_name")
     or "subagent" in event.lower()
     or "/subagents/" in transcript
+    or notif_type == "idle_prompt"
 ):
     print("SUBAGENT")
     sys.exit(0)

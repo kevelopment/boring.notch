@@ -227,18 +227,11 @@ def sync_once(seen_ids: set[str], prev_meta: dict[str, tuple[str, int, int]]) ->
         summary = msg or (title if title and title != display_name else where or agent)
         computed_status = map_status(detail, t.get("status"))
 
-        prev = prev_meta.get(aid)
         prev_meta[aid] = (raw_state, turn, seen_turn)
-
-        # Avoid clobbering hook-driven asking/unread states when hc's snapshot hasn't changed.
-        include_status = True
-        if prev is not None:
-            prev_state, prev_turn, prev_seen = prev
-            if computed_status == "sleeping" and prev_state == raw_state and seen_turn == prev_seen and turn == prev_turn:
-                include_status = False
 
         payload: dict = {
             "name": display_name,
+            "status": computed_status,
             "summary": summary,
             "cwd": detail.get("cwd") or t.get("cwd"),
             "source": f"herdr:{agent}",
@@ -251,8 +244,6 @@ def sync_once(seen_ids: set[str], prev_meta: dict[str, tuple[str, int, int]]) ->
             "pet_name": display_name,
             "ttl_seconds": 120,
         }
-        if include_status:
-            payload["status"] = computed_status
         http_req("POST", f"{BASE}/{urllib.parse.quote(aid, safe='')}", payload)
 
     for gone in seen_ids - current_ids:
